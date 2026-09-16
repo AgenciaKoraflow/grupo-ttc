@@ -47,6 +47,8 @@ const CATEGORIAS: Record<LogCategoria, string> = {
   EQUIPE: 'Equipe',
   USUARIO: 'Usuário',
   TIPO_SERVICO: 'Tipo de Serviço',
+  AT: 'AT',
+  GERENTE: 'Gerente',
 };
 
 function StatCard({ label, value, icon: Icon, color }: { label: string; value: number; icon: React.ElementType; color: string }) {

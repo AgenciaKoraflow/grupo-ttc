@@ -20,6 +20,24 @@ export interface Equipe {
   updated_at: string;
 }
 
+export interface AT {
+  id: string;
+  municipio: string;
+  sigla_at: string;
+  nome_at: string;
+  ativo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Gerente {
+  id: string;
+  nome: string;
+  ativo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export type OcorrenciaStatus = 'PENDENTE' | 'EM_ANDAMENTO' | 'FINALIZADA';
 
 export interface Ocorrencia {
@@ -31,6 +49,8 @@ export interface Ocorrencia {
   nome_at: string | null;
   contratada: string | null;
   gerente_icomon: string | null;
+  at_id: string | null;
+  gerente_id: string | null;
   operador_id: string | null;
   operador?: Profile;
   equipe_id: string | null;
@@ -160,7 +180,7 @@ export interface OcorrenciaFilters {
 }
 
 export type LogTipo = 'LOGIN' | 'LOGOUT' | 'CRIACAO' | 'ATUALIZACAO' | 'EXCLUSAO' | 'FINALIZACAO' | 'REABERTURA' | 'RESET_SENHA' | 'VINCULACAO';
-export type LogCategoria = 'OCORRENCIA' | 'USUARIO' | 'EQUIPE' | 'TIPO_SERVICO' | 'AUTENTICACAO';
+export type LogCategoria = 'OCORRENCIA' | 'USUARIO' | 'EQUIPE' | 'TIPO_SERVICO' | 'AUTENTICACAO' | 'AT' | 'GERENTE';
 
 export interface Log {
   id: string;

@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useMemo, u
 import type {
   Ocorrencia, Equipe, TipoServico, ServicoOcorrencia,
   FotoServico, FotoOcorrenciaFinal, Profile, OcorrenciaStatus, UserRole,
-  LogTipo, LogCategoria, Material, OcorrenciaMaterial,
+  LogTipo, LogCategoria, Material, OcorrenciaMaterial, AT, Gerente,
 } from '@/types';
 import { getSignedUrl } from '@/lib/storage';
 import { useAuth } from './AuthContext';
@@ -15,6 +15,8 @@ import * as ServicosService from '@/services/servicos.service';
 import * as FotosService from '@/services/fotos.service';
 import * as ProfilesService from '@/services/profiles.service';
 import * as MateriaisService from '@/services/materiais.service';
+import * as AtsService from '@/services/ats.service';
+import * as GerentesService from '@/services/gerentes.service';
 
 export type ImportMode = 'skip' | 'replace';
 
@@ -34,12 +36,27 @@ interface DataStore {
   fotosServico: FotoServico[];
   fotosFinais: FotoOcorrenciaFinal[];
   profiles: Profile[];
+  ats: AT[];
+  gerentes: Gerente[];
   addOcorrencias: (items: Partial<Ocorrencia>[]) => number;
   importOcorrencias: (items: Partial<Ocorrencia>[], mode: ImportMode) => ImportResult;
+  criarOcorrenciaManual: (data: {
+    id_ocorrencia: string;
+    municipio: string;
+    cabo_primaria: string;
+    at_id: string;
+    gerente_id: string;
+  }) => Promise<Ocorrencia>;
   updateOcorrencia: (id: string, data: Partial<Ocorrencia>) => void;
   addEquipe: (nome: string) => Equipe;
   updateEquipe: (id: string, data: Partial<Equipe>) => void;
   deleteEquipe: (id: string) => void;
+  addAT: (data: { municipio: string; sigla_at: string; nome_at: string }) => AT;
+  updateAT: (id: string, data: Partial<AT>) => void;
+  deleteAT: (id: string) => void;
+  addGerente: (nome: string) => Gerente;
+  updateGerente: (id: string, data: Partial<Gerente>) => void;
+  deleteGerente: (id: string) => void;
   addTipoServico: (nome: string) => TipoServico;
   updateTipoServico: (id: string, data: Partial<TipoServico>) => void;
   deleteTipoServico: (id: string) => void;
@@ -82,6 +99,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [ocorrenciaMateriais, setOcorrenciaMateriais] = useState<OcorrenciaMaterial[]>([]);
+  const [ats, setAts] = useState<AT[]>([]);
+  const [gerentes, setGerentes] = useState<Gerente[]>([]);
 
   // Refs to avoid stale closures without causing callback churn
   const loadedDetailIds = useRef(new Set<string>());
@@ -117,18 +136,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setProfiles([]);
       setMaterials([]);
       setOcorrenciaMateriais([]);
+      setAts([]);
+      setGerentes([]);
       loadedDetailIds.current.clear();
       return;
     }
 
     const init = async () => {
-      const [equipes, tiposServico, profiles, materials, ocorrenciaMateriais, ocorrencias] =
+      const [equipes, tiposServico, profiles, materials, ocorrenciaMateriais, ats, gerentes, ocorrencias] =
         await Promise.all([
           EquipesService.fetchEquipes(),
           TiposServicoService.fetchTiposServico(),
           ProfilesService.fetchProfiles(),
           MateriaisService.fetchMateriais(),
           MateriaisService.fetchOcorrenciaMateriais(),
+          AtsService.fetchAts(),
+          GerentesService.fetchGerentes(),
           OcorrenciasService.fetchOcorrencias(),
         ]);
 
@@ -137,6 +160,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setProfiles(profiles);
       setMaterials(materials);
       setOcorrenciaMateriais(ocorrenciaMateriais);
+      setAts(ats);
+      setGerentes(gerentes);
       setOcorrencias(ocorrencias);
     };
 
@@ -221,6 +246,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       };
       newOcs.push({
         ...payload,
+        at_id: null,
+        gerente_id: null,
         equipe_id: null,
         assigned_to: null,
         status: 'PENDENTE',
@@ -275,6 +302,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         };
         newOcs.push({
           ...insertPayload,
+          at_id: null,
+          gerente_id: null,
           equipe_id: null,
           assigned_to: null,
           status: 'PENDENTE',
@@ -326,6 +355,67 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     return result;
   }, [ocorrencias, user]);
+
+  const criarOcorrenciaManual = useCallback(async (data: {
+    id_ocorrencia: string;
+    municipio: string;
+    cabo_primaria: string;
+    at_id: string;
+    gerente_id: string;
+  }): Promise<Ocorrencia> => {
+    const at = ats.find(a => a.id === data.at_id);
+    const gerente = gerentes.find(g => g.id === data.gerente_id);
+    const newId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const equipeId = user?.equipe_id ?? null;
+    const equipe = equipeId ? equipes.find(e => e.id === equipeId) : undefined;
+
+    const insertPayload: OcorrenciasService.OcorrenciaInsert = {
+      id: newId,
+      id_ocorrencia: data.id_ocorrencia,
+      municipio: data.municipio,
+      cabo_primaria: data.cabo_primaria,
+      at: at?.sigla_at ?? null,
+      nome_at: at?.nome_at ?? null,
+      contratada: 'ICOMON',
+      gerente_icomon: gerente?.nome ?? null,
+      at_id: data.at_id,
+      gerente_id: data.gerente_id,
+      equipe_id: equipeId,
+      operador_id: null,
+      created_by: user?.id ?? null,
+    };
+
+    const novaOcorrencia: Ocorrencia = {
+      ...insertPayload,
+      at: insertPayload.at,
+      nome_at: insertPayload.nome_at,
+      gerente_icomon: insertPayload.gerente_icomon,
+      at_id: insertPayload.at_id ?? null,
+      gerente_id: insertPayload.gerente_id ?? null,
+      equipe_id: equipeId,
+      equipe,
+      assigned_to: null,
+      status: 'PENDENTE',
+      created_at: now,
+      updated_at: now,
+      finalized_at: null,
+      finalized_by: null,
+      reopened_at: null,
+      reopened_by: null,
+    };
+
+    setOcorrencias(prev => [novaOcorrencia, ...prev]);
+    try {
+      await OcorrenciasService.insertOcorrencia(insertPayload);
+      logAction('CRIACAO', 'OCORRENCIA', newId, data.id_ocorrencia, 'Ocorrência criada manualmente');
+      return novaOcorrencia;
+    } catch (error) {
+      Sentry.captureException(error);
+      setOcorrencias(prev => prev.filter(o => o.id !== newId));
+      throw error;
+    }
+  }, [ats, gerentes, equipes, user, logAction]);
 
   const updateOcorrencia = useCallback((id: string, data: Partial<Ocorrencia>) => {
     const now = new Date().toISOString();
@@ -478,6 +568,64 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
     void run();
   }, [equipes, logAction]);
+
+  // ─── ATs ───────────────────────────────────────────────────────────────────
+
+  const addAT = useCallback((data: { municipio: string; sigla_at: string; nome_at: string }): AT => {
+    const now = new Date().toISOString();
+    const at: AT = { id: crypto.randomUUID(), ...data, ativo: true, created_at: now, updated_at: now };
+    setAts(prev => [...prev, at]);
+    logAction('CRIACAO', 'AT', at.id, `${data.sigla_at} - ${data.nome_at}`, 'Novo AT cadastrado');
+    void AtsService.insertAT({ id: at.id, municipio: at.municipio, sigla_at: at.sigla_at, nome_at: at.nome_at, ativo: true });
+    return at;
+  }, [logAction]);
+
+  const updateAT = useCallback((id: string, data: Partial<AT>) => {
+    const now = new Date().toISOString();
+    setAts(prev => prev.map(a => a.id === id ? { ...a, ...data, updated_at: now } : a));
+
+    const update: AtsService.ATUpdate = { updated_at: now };
+    if (data.municipio !== undefined) update.municipio = data.municipio;
+    if (data.sigla_at !== undefined) update.sigla_at = data.sigla_at;
+    if (data.nome_at !== undefined) update.nome_at = data.nome_at;
+    if (data.ativo !== undefined) update.ativo = data.ativo;
+    void AtsService.updateAT(id, update);
+  }, []);
+
+  const deleteAT = useCallback((id: string) => {
+    const at = ats.find(a => a.id === id);
+    setAts(prev => prev.filter(a => a.id !== id));
+    if (at) logAction('EXCLUSAO', 'AT', id, `${at.sigla_at} - ${at.nome_at}`, 'AT excluído');
+    void AtsService.deleteAT(id);
+  }, [ats, logAction]);
+
+  // ─── Gerentes ──────────────────────────────────────────────────────────────
+
+  const addGerente = useCallback((nome: string): Gerente => {
+    const now = new Date().toISOString();
+    const gerente: Gerente = { id: crypto.randomUUID(), nome, ativo: true, created_at: now, updated_at: now };
+    setGerentes(prev => [...prev, gerente]);
+    logAction('CRIACAO', 'GERENTE', gerente.id, nome, 'Novo gerente cadastrado');
+    void GerentesService.insertGerente({ id: gerente.id, nome, ativo: true });
+    return gerente;
+  }, [logAction]);
+
+  const updateGerente = useCallback((id: string, data: Partial<Gerente>) => {
+    const now = new Date().toISOString();
+    setGerentes(prev => prev.map(g => g.id === id ? { ...g, ...data, updated_at: now } : g));
+
+    const update: GerentesService.GerenteUpdate = { updated_at: now };
+    if (data.nome !== undefined) update.nome = data.nome;
+    if (data.ativo !== undefined) update.ativo = data.ativo;
+    void GerentesService.updateGerente(id, update);
+  }, []);
+
+  const deleteGerente = useCallback((id: string) => {
+    const gerente = gerentes.find(g => g.id === id);
+    setGerentes(prev => prev.filter(g => g.id !== id));
+    if (gerente) logAction('EXCLUSAO', 'GERENTE', id, gerente.nome, 'Gerente excluído');
+    void GerentesService.deleteGerente(id);
+  }, [gerentes, logAction]);
 
   // ─── Tipos de Serviço ──────────────────────────────────────────────────────
 
@@ -741,8 +889,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({
     ocorrencias, loadOcorrenciaDetail,
     equipes, tiposServico, servicos, fotosServico, fotosFinais, profiles,
-    materials, ocorrenciaMateriais,
-    addOcorrencias, importOcorrencias, updateOcorrencia, addEquipe, updateEquipe, deleteEquipe,
+    materials, ocorrenciaMateriais, ats, gerentes,
+    addOcorrencias, importOcorrencias, criarOcorrenciaManual, updateOcorrencia, addEquipe, updateEquipe, deleteEquipe,
+    addAT, updateAT, deleteAT, addGerente, updateGerente, deleteGerente,
     addTipoServico, updateTipoServico, deleteTipoServico, addServico, updateServico, deleteServico,
     addFotoServico, deleteFotoServico, addFotoFinal, deleteFotoFinal,
     finalizarOcorrencia, reabrirOcorrencia, addProfile, updateProfile, deleteProfile,
@@ -752,8 +901,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }), [
     ocorrencias, loadOcorrenciaDetail,
     equipes, tiposServico, servicos, fotosServico, fotosFinais, profiles,
-    materials, ocorrenciaMateriais,
-    addOcorrencias, importOcorrencias, updateOcorrencia, addEquipe, updateEquipe, deleteEquipe,
+    materials, ocorrenciaMateriais, ats, gerentes,
+    addOcorrencias, importOcorrencias, criarOcorrenciaManual, updateOcorrencia, addEquipe, updateEquipe, deleteEquipe,
+    addAT, updateAT, deleteAT, addGerente, updateGerente, deleteGerente,
     addTipoServico, updateTipoServico, deleteTipoServico, addServico, updateServico, deleteServico,
     addFotoServico, deleteFotoServico, addFotoFinal, deleteFotoFinal,
     finalizarOcorrencia, reabrirOcorrencia, addProfile, updateProfile, deleteProfile,

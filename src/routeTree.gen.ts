@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as GerentesRouteImport } from './routes/gerentes'
+import { Route as AtsRouteImport } from './routes/ats'
 import { Route as DocumentacaoRouteImport } from './routes/documentacao'
 import { Route as MateriaisRouteImport } from './routes/materiais'
 import { Route as UsuariosRouteImport } from './routes/usuarios'
@@ -23,6 +25,16 @@ import { Route as OcorrenciasIndexRouteImport } from './routes/ocorrencias.index
 import { Route as OcorrenciasIdIndexRouteImport } from './routes/ocorrencias.$id.index'
 import { Route as OcorrenciasIdRelatorioRouteImport } from './routes/ocorrencias.$id.relatorio'
 
+const GerentesRoute = GerentesRouteImport.update({
+  id: '/gerentes',
+  path: '/gerentes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtsRoute = AtsRouteImport.update({
+  id: '/ats',
+  path: '/ats',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocumentacaoRoute = DocumentacaoRouteImport.update({
   id: '/documentacao',
   path: '/documentacao',
@@ -91,9 +103,11 @@ const OcorrenciasIdRelatorioRoute = OcorrenciasIdRelatorioRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ats': typeof AtsRoute
   '/dashboard': typeof DashboardRoute
   '/documentacao': typeof DocumentacaoRoute
   '/equipes': typeof EquipesRoute
+  '/gerentes': typeof GerentesRoute
   '/importar-csv': typeof ImportarCsvRoute
   '/login': typeof LoginRoute
   '/logs': typeof LogsRoute
@@ -106,9 +120,11 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ats': typeof AtsRoute
   '/dashboard': typeof DashboardRoute
   '/documentacao': typeof DocumentacaoRoute
   '/equipes': typeof EquipesRoute
+  '/gerentes': typeof GerentesRoute
   '/importar-csv': typeof ImportarCsvRoute
   '/login': typeof LoginRoute
   '/logs': typeof LogsRoute
@@ -122,9 +138,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ats': typeof AtsRoute
   '/dashboard': typeof DashboardRoute
   '/documentacao': typeof DocumentacaoRoute
   '/equipes': typeof EquipesRoute
+  '/gerentes': typeof GerentesRoute
   '/importar-csv': typeof ImportarCsvRoute
   '/login': typeof LoginRoute
   '/logs': typeof LogsRoute
@@ -139,9 +157,11 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/ats'
     | '/dashboard'
     | '/documentacao'
     | '/equipes'
+    | '/gerentes'
     | '/importar-csv'
     | '/login'
     | '/logs'
@@ -154,9 +174,11 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/ats'
     | '/dashboard'
     | '/documentacao'
     | '/equipes'
+    | '/gerentes'
     | '/importar-csv'
     | '/login'
     | '/logs'
@@ -169,9 +191,11 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/ats'
     | '/dashboard'
     | '/documentacao'
     | '/equipes'
+    | '/gerentes'
     | '/importar-csv'
     | '/login'
     | '/logs'
@@ -185,9 +209,11 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AtsRoute: typeof AtsRoute
   DashboardRoute: typeof DashboardRoute
   DocumentacaoRoute: typeof DocumentacaoRoute
   EquipesRoute: typeof EquipesRoute
+  GerentesRoute: typeof GerentesRoute
   ImportarCsvRoute: typeof ImportarCsvRoute
   LoginRoute: typeof LoginRoute
   LogsRoute: typeof LogsRoute
@@ -201,6 +227,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/gerentes': {
+      id: '/gerentes'
+      path: '/gerentes'
+      fullPath: '/gerentes'
+      preLoaderRoute: typeof GerentesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ats': {
+      id: '/ats'
+      path: '/ats'
+      fullPath: '/ats'
+      preLoaderRoute: typeof AtsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/documentacao': {
       id: '/documentacao'
       path: '/documentacao'
@@ -297,9 +337,11 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AtsRoute: AtsRoute,
   DashboardRoute: DashboardRoute,
   DocumentacaoRoute: DocumentacaoRoute,
   EquipesRoute: EquipesRoute,
+  GerentesRoute: GerentesRoute,
   ImportarCsvRoute: ImportarCsvRoute,
   LoginRoute: LoginRoute,
   LogsRoute: LogsRoute,

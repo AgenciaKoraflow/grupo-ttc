@@ -9,6 +9,8 @@ import {
   History,
   Package,
   BookOpen,
+  Radio,
+  UserCog,
 } from "lucide-react";
 import {
   Sidebar,
@@ -33,6 +35,8 @@ const adminItems = [
   { title: "Usuários", url: "/usuarios", icon: Users },
   { title: "Tipos de Serviço", url: "/tipos-servico", icon: Wrench },
   { title: "Materiais", url: "/materiais", icon: Package },
+  { title: "ATs", url: "/ats", icon: Radio },
+  { title: "Gerentes", url: "/gerentes", icon: UserCog },
   { title: "Logs", url: "/logs", icon: History },
   { title: "Documentação", url: "/documentacao", icon: BookOpen },
 ];

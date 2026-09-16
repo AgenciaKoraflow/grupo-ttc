@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import {
   Search, FileText, SlidersHorizontal, Upload,
@@ -593,6 +594,212 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
   );
 }
 
+// ─── Nova Ocorrência (formulário manual) ────────────────────────────────────
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function NovaOcorrenciaDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { user, isAdmin, isSupervisor } = useAuth();
+  const { ats, gerentes, ocorrencias, criarOcorrenciaManual } = useData();
+  const [folha, setFolha] = useState('');
+  const [municipio, setMunicipio] = useState('');
+  const [atId, setAtId] = useState('');
+  const [gerenteId, setGerenteId] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const municipios = useMemo(() => {
+    const set = new Set(ats.filter(a => a.ativo).map(a => a.municipio));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [ats]);
+
+  const atsDoMunicipio = useMemo(
+    () => ats.filter(a => a.ativo && a.municipio === municipio).sort((a, b) => a.sigla_at.localeCompare(b.sigla_at)),
+    [ats, municipio],
+  );
+
+  const gerentesAtivos = useMemo(
+    () => gerentes.filter(g => g.ativo).sort((a, b) => a.nome.localeCompare(b.nome)),
+    [gerentes],
+  );
+
+  const atSelecionado = useMemo(() => ats.find(a => a.id === atId), [ats, atId]);
+
+  const dataHoje = useMemo(() => {
+    const d = new Date();
+    return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
+  }, []);
+
+  const folhaTrim = folha.trim();
+  const folhaValida = /^\d+$/.test(folhaTrim);
+
+  const idOcorrenciaPreview = folhaValida && atSelecionado
+    ? `F${folhaTrim}-${dataHoje} - ${atSelecionado.sigla_at}`
+    : null;
+  const caboPrimariaPreview = folhaValida && atSelecionado
+    ? `${dataHoje} - FOLHA ${folhaTrim} - ${atSelecionado.sigla_at}`
+    : null;
+
+  const reset = () => {
+    setFolha('');
+    setMunicipio('');
+    setAtId('');
+    setGerenteId('');
+  };
+
+  const handleClose = () => {
+    if (submitting) return;
+    reset();
+    onClose();
+  };
+
+  const semEquipe = !isAdmin && !isSupervisor && !user?.equipe_id;
+
+  const handleSubmit = async () => {
+    if (!idOcorrenciaPreview || !caboPrimariaPreview || !atId || !gerenteId || !municipio) return;
+
+    if (semEquipe) {
+      toast.error('Você precisa estar em uma equipe', {
+        description: 'Peça a um administrador para vincular seu usuário a uma equipe antes de criar ocorrências.',
+      });
+      return;
+    }
+
+    const idDuplicado = ocorrencias.some(o => o.id_ocorrencia === idOcorrenciaPreview);
+    if (idDuplicado) {
+      toast.error('ID de ocorrência já existe', { description: 'Troque o número da folha ou o AT.' });
+      return;
+    }
+
+    const caboDuplicado = ocorrencias.some(o => o.cabo_primaria?.trim() === caboPrimariaPreview);
+    if (caboDuplicado) {
+      toast.error('Folha já cadastrada', { description: 'Já existe uma ocorrência com essa folha para este AT e data.' });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await criarOcorrenciaManual({
+        id_ocorrencia: idOcorrenciaPreview,
+        municipio,
+        cabo_primaria: caboPrimariaPreview,
+        at_id: atId,
+        gerente_id: gerenteId,
+      });
+      toast.success('Ocorrência criada');
+      reset();
+      onClose();
+    } catch (error) {
+      console.error('[NovaOcorrenciaDialog] submit:', error);
+      toast.error('Falha ao criar ocorrência', { description: 'Tente novamente em instantes.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const canSubmit = folhaValida && !!municipio && !!atId && !!gerenteId && !submitting;
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <Plus className="h-4 w-4 text-primary" />
+            Nova Ocorrência
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {semEquipe && (
+            <div
+              className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-xs"
+              style={{ background: 'oklch(0.50 0.235 27 / 0.08)', border: '1px solid oklch(0.50 0.235 27 / 0.2)', color: 'oklch(0.45 0.20 27)' }}
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              Seu usuário não está vinculado a uma equipe. Peça a um administrador para te vincular antes de criar ocorrências.
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label>Número da Folha</Label>
+            <Input
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={folha}
+              onChange={(e) => setFolha(e.target.value.replace(/\D/g, ''))}
+              placeholder="Ex: 15"
+              maxLength={10}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Município</Label>
+            <Select value={municipio} onValueChange={(v) => { setMunicipio(v); setAtId(''); }}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione o município" />
+              </SelectTrigger>
+              <SelectContent>
+                {municipios.map(m => (
+                  <SelectItem key={m} value={m}>{m}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>AT</Label>
+            <Select value={atId} onValueChange={setAtId} disabled={!municipio}>
+              <SelectTrigger>
+                <SelectValue placeholder={municipio ? "Selecione o AT" : "Selecione o município primeiro"} />
+              </SelectTrigger>
+              <SelectContent>
+                {atsDoMunicipio.map(a => (
+                  <SelectItem key={a.id} value={a.id}>{a.sigla_at} - {a.nome_at}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Gerente Icomon</Label>
+            <Select value={gerenteId} onValueChange={setGerenteId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione o gerente" />
+              </SelectTrigger>
+              <SelectContent>
+                {gerentesAtivos.map(g => (
+                  <SelectItem key={g.id} value={g.id}>{g.nome}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {idOcorrenciaPreview && caboPrimariaPreview && (
+            <div
+              className="rounded-lg px-3 py-2.5 space-y-1"
+              style={{ background: 'oklch(0.972 0.004 245 / 0.7)', border: '1px solid oklch(0.868 0.014 245)' }}
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Prévia</p>
+              <p className="text-xs text-foreground"><span className="text-muted-foreground">ID Ocorrência:</span> {idOcorrenciaPreview}</p>
+              <p className="text-xs text-foreground"><span className="text-muted-foreground">Folha:</span> {caboPrimariaPreview}</p>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline" disabled={submitting}>Cancelar</Button>
+          </DialogClose>
+          <Button onClick={handleSubmit} disabled={!canSubmit}>
+            {submitting ? "Criando..." : "Criar Ocorrência"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── CSV Export ──────────────────────────────────────────────────────────────
 
 function exportCSV(rows: { id_ocorrencia: string; municipio: string; cabo_primaria: string | null; at: string | null; nome_at: string | null; contratada: string | null; finalized_at: string | null; equipe?: { nome: string } | undefined; status: OcorrenciaStatus; gerente_icomon: string | null }[]) {
@@ -677,6 +884,7 @@ function OcorrenciasPage() {
   const [dataInicialFilter, setDataInicialFilter] = useState("");
   const [dataFinalFilter, setDataFinalFilter] = useState("");
   const [showImport, setShowImport] = useState(false);
+  const [showNovaOcorrencia, setShowNovaOcorrencia] = useState(false);
   const [showDesignacao, setShowDesignacao] = useState(false);
   const [showExcluir, setShowExcluir] = useState(false);
   const [ocorrenciaSelecionada, setOcorrenciaSelecionada] = useState<string | null>(null);
@@ -859,6 +1067,16 @@ function OcorrenciasPage() {
             >
               <Download className="h-4 w-4" /> Exportar CSV
             </Button>
+            {canCreate && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2 h-9 font-semibold text-sm"
+                onClick={() => setShowNovaOcorrencia(true)}
+              >
+                <Plus className="h-4 w-4" /> Nova Ocorrência
+              </Button>
+            )}
             {canCreate && (
               <Button
                 size="sm"
@@ -1102,7 +1320,7 @@ function OcorrenciasPage() {
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Equipe</span>
                 <SortHeader col="status" label="Status" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
                 <SortHeader col="finalized_at" label="Finalização" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} className="hidden xl:flex" />
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap hidden xl:block">Gerente Icomon</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap hidden lg:block">Gerente Icomon</span>
               </div>
 
               {/* Rows — mobile cards + desktop grid */}
@@ -1245,7 +1463,7 @@ function OcorrenciasPage() {
                       </div>
                       <div><StatusBadge status={oc.status} /></div>
                       <span className="text-sm text-muted-foreground truncate hidden xl:block">{formatDate(oc.finalized_at)}</span>
-                      <span className="text-sm text-muted-foreground truncate hidden xl:block">{oc.gerente_icomon || '—'}</span>
+                      <span className="text-sm text-muted-foreground truncate hidden lg:block">{oc.gerente_icomon || '—'}</span>
                     </div>
                   </div>
                 ))}
@@ -1265,6 +1483,9 @@ function OcorrenciasPage() {
 
       {/* Dialog de importação */}
       <ImportDialog open={showImport} onClose={() => setShowImport(false)} />
+
+      {/* Dialog de nova ocorrência */}
+      <NovaOcorrenciaDialog open={showNovaOcorrencia} onClose={() => setShowNovaOcorrencia(false)} />
 
       {/* Dialog de Designação */}
       <Dialog open={showDesignacao} onOpenChange={setShowDesignacao}>

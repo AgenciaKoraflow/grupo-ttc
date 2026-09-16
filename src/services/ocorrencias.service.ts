@@ -10,6 +10,8 @@ type OcorrenciaRow = {
   nome_at: string | null;
   contratada: string | null;
   gerente_icomon: string | null;
+  at_id: string | null;
+  gerente_id: string | null;
   operador_id: string | null;
   equipe_id: string | null;
   assigned_to: string | null;
@@ -39,6 +41,9 @@ export type OcorrenciaInsert = {
   contratada: string | null;
   nome_at: string | null;
   gerente_icomon: string | null;
+  at_id?: string | null;
+  gerente_id?: string | null;
+  equipe_id?: string | null;
   operador_id: string | null;
   created_by: string | null;
 };
@@ -71,6 +76,8 @@ function mapRow(row: OcorrenciaRow): Ocorrencia {
     nome_at: row.nome_at,
     contratada: row.contratada,
     gerente_icomon: row.gerente_icomon,
+    at_id: row.at_id,
+    gerente_id: row.gerente_id,
     operador_id: row.operador_id,
     equipe_id: row.equipe_id,
     equipe: row.equipes ?? undefined,
@@ -88,6 +95,7 @@ function mapRow(row: OcorrenciaRow): Ocorrencia {
 
 const OCORRENCIA_SELECT = `
   id, id_ocorrencia, municipio, cabo_primaria, at, nome_at, contratada, gerente_icomon,
+  at_id, gerente_id,
   operador_id, equipe_id, assigned_to, status, created_at, updated_at, created_by,
   finalized_at, finalized_by, reopened_at, reopened_by,
   equipes (id, nome, ativa, created_at, updated_at)
@@ -148,7 +156,10 @@ export async function fetchOcorrenciaById(id: string): Promise<Ocorrencia | null
 
 export async function insertOcorrencia(payload: OcorrenciaInsert): Promise<void> {
   const { error } = await supabase.from('ocorrencias').insert(payload);
-  if (error) console.error('[ocorrencias.service] insert:', error);
+  if (error) {
+    console.error('[ocorrencias.service] insert:', error);
+    throw error;
+  }
 }
 
 export async function insertOcorrencias(payloads: OcorrenciaInsert[]): Promise<void> {
