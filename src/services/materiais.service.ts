@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import type { Material, OcorrenciaMaterial } from '@/types';
 
 export async function fetchMateriais(): Promise<Material[]> {
@@ -35,15 +36,19 @@ export async function deleteMaterial(id: string): Promise<void> {
 }
 
 export async function fetchOcorrenciaMateriais(): Promise<OcorrenciaMaterial[]> {
-  const { data, error } = await supabase
-    .from('occurrence_materials')
-    .select('*, material:materials(*)')
-    .order('created_at');
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('occurrence_materials')
+      .select('*, material:materials(*)')
+      .order('created_at')
+      .order('id')
+      .range(from, to),
+  );
   if (error) {
     console.error('[materiais.service] fetchOcorrenciaMateriais:', error);
     return [];
   }
-  return (data ?? []) as OcorrenciaMaterial[];
+  return data as unknown as OcorrenciaMaterial[];
 }
 
 export type OcorrenciaMaterialInsert = Pick<OcorrenciaMaterial, 'id' | 'ocorrencia_id' | 'material_id' | 'quantity'>;

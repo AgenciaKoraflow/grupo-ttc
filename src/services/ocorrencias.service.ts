@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import type { Ocorrencia, OcorrenciaStatus } from '@/types';
 
 type OcorrenciaRow = {
@@ -104,17 +105,21 @@ const OCORRENCIA_SELECT = `
 export const OCORRENCIAS_PAGE_SIZE = 50;
 
 export async function fetchOcorrencias(): Promise<Ocorrencia[]> {
-  const { data, error } = await supabase
-    .from('ocorrencias')
-    .select(OCORRENCIA_SELECT)
-    .order('created_at', { ascending: false });
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('ocorrencias')
+      .select(OCORRENCIA_SELECT)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  );
 
   if (error) {
     console.error('[ocorrencias.service] fetch:', error);
     return [];
   }
 
-  return (data ?? []).map(row => mapRow(row as unknown as OcorrenciaRow));
+  return data.map(row => mapRow(row as unknown as OcorrenciaRow));
 }
 
 export async function fetchOcorrenciasPaged(
