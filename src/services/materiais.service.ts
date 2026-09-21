@@ -39,7 +39,7 @@ export async function fetchOcorrenciaMateriais(): Promise<OcorrenciaMaterial[]> 
   const { data, error } = await fetchAllRows((from, to) =>
     supabase
       .from('occurrence_materials')
-      .select('*, material:materials(*)')
+      .select('*, material:materials(*)', { count: 'exact' })
       .order('created_at')
       .order('id')
       .range(from, to),

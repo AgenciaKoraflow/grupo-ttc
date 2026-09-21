@@ -108,7 +108,7 @@ export async function fetchOcorrencias(): Promise<Ocorrencia[]> {
   const { data, error } = await fetchAllRows((from, to) =>
     supabase
       .from('ocorrencias')
-      .select(OCORRENCIA_SELECT)
+      .select(OCORRENCIA_SELECT, { count: 'exact' })
       .order('created_at', { ascending: false })
       .order('id')
       .range(from, to),
