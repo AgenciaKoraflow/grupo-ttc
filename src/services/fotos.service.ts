@@ -84,7 +84,7 @@ export async function fetchFotosServicoByServicos(
 
   if (error) {
     console.error("[fotos.service] fetchByServicos:", error);
-    return [];
+    throw error; // lista vazia apagaria a tela na recarga forçada
   }
 
   const paths = (data ?? [])
@@ -128,7 +128,7 @@ export async function fetchFotosFinaisByOcorrencia(
 
   if (error) {
     console.error("[fotos.service] fetchFinaisByOcorrencia:", error);
-    return [];
+    throw error; // lista vazia apagaria a tela na recarga forçada
   }
 
   const paths = (data ?? [])

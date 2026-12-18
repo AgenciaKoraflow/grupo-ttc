@@ -66,7 +66,7 @@ export async function fetchServicosByOcorrencia(ocorrenciaId: string): Promise<S
 
   if (error) {
     console.error('[servicos.service] fetchByOcorrencia:', error);
-    return [];
+    throw error; // lista vazia apagaria a tela na recarga forçada
   }
 
   return (data ?? []).map(row => mapRow(row as unknown as ServicoRow));
