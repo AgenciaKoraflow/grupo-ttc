@@ -69,7 +69,8 @@ function RelatorioPage() {
 
   useEffect(() => {
     let active = true;
-    loadOcorrenciaDetail(id).finally(() => {
+    // force: o relatório precisa refletir exatamente o que está no banco.
+    loadOcorrenciaDetail(id, true).finally(() => {
       if (active) setDetailLoading(false);
     });
     return () => {

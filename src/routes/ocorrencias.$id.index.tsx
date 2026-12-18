@@ -109,6 +109,14 @@ function compressImage(file: File): Promise<File> {
   });
 }
 
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return "Verifique sua conexão e tente novamente.";
+}
+
 function StatusBadge({ status }: { status: OcorrenciaStatus }) {
   const map = {
     PENDENTE: { label: "Pendente", cls: "status-pendente" },
@@ -181,7 +189,9 @@ function OcorrenciaDetailPage() {
   useEffect(() => {
     let active = true;
     setDetailLoading(true);
-    loadOcorrenciaDetail(id).finally(() => {
+    // force: sempre lê o estado real do banco ao abrir (outro aparelho/aba
+    // pode ter mudado serviços ou fotos desde o último carregamento).
+    loadOcorrenciaDetail(id, true).finally(() => {
       if (active) setDetailLoading(false);
     });
     return () => {
@@ -466,13 +476,45 @@ function OcorrenciaDetailPage() {
     finalizarValidation.every((v) => v.isComplete) &&
     finalizarValidation.length > 0;
 
+  const handleDeleteServico = async (servicoId: string) => {
+    try {
+      await deleteServico(servicoId);
+    } catch (error) {
+      toast.error("Não foi possível remover o serviço", {
+        description: errorMessage(error),
+      });
+    }
+  };
+
+  const handleDeleteFoto = async (remove: () => Promise<void>) => {
+    try {
+      await remove();
+    } catch (error) {
+      toast.error("Não foi possível remover a foto", {
+        description: errorMessage(error),
+      });
+    }
+  };
+
   const handleFinalizar = async () => {
     if (!user) return;
     try {
       await finalizarOcorrencia(oc.id, user.id);
       setShowFinalizar(false);
       toast.success("Ocorrência finalizada com sucesso");
-    } catch {
+    } catch (error) {
+      setShowFinalizar(false);
+      const msg = errorMessage(error);
+      if (msg.includes("FINALIZACAO_BLOQUEADA")) {
+        // A tela estava diferente do banco: recarrega para mostrar o que falta.
+        void loadOcorrenciaDetail(oc.id, true);
+        toast.error("Finalização bloqueada", {
+          description:
+            msg.replace(/^.*FINALIZACAO_BLOQUEADA:\s*/, "") +
+            " A tela foi atualizada com os dados do servidor.",
+        });
+        return;
+      }
       toast.error("Erro ao finalizar ocorrência", {
         description: "Verifique sua conexão e tente novamente.",
       });
@@ -718,7 +760,7 @@ function OcorrenciaDetailPage() {
                         </Badge>
                         {canEditOcorrencia && !isFinalizada && (
                           <button
-                            onClick={() => deleteServico(sv.id)}
+                            onClick={() => handleDeleteServico(sv.id)}
                             aria-label={`Remover serviço: ${sv.tipo_servico?.nome}`}
                             className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
@@ -820,7 +862,9 @@ function OcorrenciaDetailPage() {
                                       {canEditOcorrencia && !isFinalizada && (
                                         <button
                                           onClick={() =>
-                                            deleteFotoServico(f.id)
+                                            handleDeleteFoto(() =>
+                                              deleteFotoServico(f.id),
+                                            )
                                           }
                                           aria-label={`Remover foto ${tipo === "antes" ? "antes" : "depois"}`}
                                           className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-white flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -1242,7 +1286,9 @@ function OcorrenciaDetailPage() {
                               className="h-20 w-20 rounded-xl object-cover border border-border/60"
                             />
                             <button
-                              onClick={() => deleteFotoFinal(f.id)}
+                              onClick={() =>
+                                handleDeleteFoto(() => deleteFotoFinal(f.id))
+                              }
                               aria-label={`Remover foto de ${label}`}
                               className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-white flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >

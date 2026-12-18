@@ -218,10 +218,15 @@ export async function removeFotoServico(
   // Ordem importa: apaga a linha primeiro. Se falhar, o objeto no bucket vira
   // um órfão inofensivo (detectável por scripts/reconcile-fotos.mjs) em vez
   // de deixar uma linha apontando para um objeto inexistente (imagem quebrada).
-  const { error } = await supabase.from("fotos_servico").delete().eq("id", id);
-  if (error) {
-    console.error("[fotos.service] removeFotoServico db:", error);
-    return;
+  // DELETE barrado por RLS não retorna erro (0 linhas) — checa e lança.
+  const { data, error } = await supabase
+    .from("fotos_servico")
+    .delete()
+    .eq("id", id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("Sem permissão para excluir esta foto.");
   }
 
   const { error: storageError } = await supabase.storage
@@ -291,10 +296,15 @@ export async function removeFotoFinal(
   // Ordem importa: apaga a linha primeiro. Se falhar, o objeto no bucket vira
   // um órfão inofensivo (detectável por scripts/reconcile-fotos.mjs) em vez
   // de deixar uma linha apontando para um objeto inexistente (imagem quebrada).
-  const { error } = await supabase.from("fotos_finais").delete().eq("id", id);
-  if (error) {
-    console.error("[fotos.service] removeFotoFinal db:", error);
-    return;
+  // DELETE barrado por RLS não retorna erro (0 linhas) — checa e lança.
+  const { data, error } = await supabase
+    .from("fotos_finais")
+    .delete()
+    .eq("id", id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("Sem permissão para excluir esta foto.");
   }
 
   const { error: storageError } = await supabase.storage
@@ -302,4 +312,17 @@ export async function removeFotoFinal(
     .remove([storagePath]);
   if (storageError)
     console.error("[fotos.service] removeFotoFinal storage:", storageError);
+}
+
+/** Remove objetos do bucket sem lançar (best-effort). Usado depois que as
+ *  linhas já foram apagadas no banco (ex.: cascade ao excluir um serviço);
+ *  o que sobrar é detectado por scripts/reconcile-fotos.mjs. */
+export async function removeStorageObjects(
+  bucket: "fotos-servico" | "fotos-finais",
+  paths: string[],
+): Promise<void> {
+  const valid = paths.filter(Boolean);
+  if (valid.length === 0) return;
+  const { error } = await supabase.storage.from(bucket).remove(valid);
+  if (error) console.error("[fotos.service] removeStorageObjects:", bucket, error);
 }

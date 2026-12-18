@@ -178,6 +178,19 @@ export async function updateOcorrencia(id: string, data: OcorrenciaUpdate): Prom
   if (error) console.error('[ocorrencias.service] update:', error);
 }
 
+/**
+ * Variante estrita de updateOcorrencia: lança se o banco recusar (erro, trigger
+ * de validação ou RLS afetando 0 linhas). Use quando a UI precisa saber se a
+ * alteração foi persistida — ex.: finalizar/reabrir.
+ */
+export async function updateOcorrenciaOrThrow(id: string, data: OcorrenciaUpdate): Promise<void> {
+  const { data: rows, error } = await supabase.from('ocorrencias').update(data).eq('id', id).select('id');
+  if (error) throw error;
+  if (!rows || rows.length === 0) {
+    throw new Error('Sem permissão para alterar esta ocorrência.');
+  }
+}
+
 export async function deleteOcorrencia(id: string): Promise<void> {
   const { error } = await supabase.from('ocorrencias').delete().eq('id', id);
   if (error) throw error;

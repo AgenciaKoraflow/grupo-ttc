@@ -29,7 +29,7 @@ export interface ImportResult {
 
 interface DataStore {
   ocorrencias: Ocorrencia[];
-  loadOcorrenciaDetail: (id: string) => Promise<void>;
+  loadOcorrenciaDetail: (id: string, force?: boolean) => Promise<void>;
   equipes: Equipe[];
   tiposServico: TipoServico[];
   servicos: ServicoOcorrencia[];
@@ -62,11 +62,11 @@ interface DataStore {
   deleteTipoServico: (id: string) => void;
   addServico: (data: Partial<ServicoOcorrencia>) => ServicoOcorrencia;
   updateServico: (id: string, data: Partial<ServicoOcorrencia>) => void;
-  deleteServico: (id: string) => void;
+  deleteServico: (id: string) => Promise<void>;
   addFotoServico: (file: File, meta: { servico_id: string; tipo_foto: 'antes' | 'depois'; ordem: number }) => Promise<FotoServico>;
-  deleteFotoServico: (id: string) => void;
+  deleteFotoServico: (id: string) => Promise<void>;
   addFotoFinal: (file: File, meta: { ocorrencia_id: string; categoria: 'retirada_fios' | 'ctop'; ordem: number }) => Promise<FotoOcorrenciaFinal>;
-  deleteFotoFinal: (id: string) => void;
+  deleteFotoFinal: (id: string) => Promise<void>;
   finalizarOcorrencia: (id: string, userId: string) => Promise<void>;
   reabrirOcorrencia: (id: string, userId: string) => Promise<void>;
   addProfile: (data: { nome: string; email: string; role: UserRole; equipe_id: string | null }) => Promise<{ profile: Profile; tempPassword: string }>;
@@ -170,8 +170,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   // ─── Lazy loading de servicos + fotos por ocorrência ───────────────────────
 
-  const loadOcorrenciaDetail = useCallback(async (ocorrenciaId: string) => {
-    if (loadedDetailIds.current.has(ocorrenciaId)) return;
+  /**
+   * `force`: ignora o cache e SUBSTITUI servicos/fotos da ocorrência pelo que
+   * está no banco (remove itens locais que não existem mais no servidor).
+   */
+  const loadOcorrenciaDetail = useCallback(async (ocorrenciaId: string, force = false) => {
+    if (!force && loadedDetailIds.current.has(ocorrenciaId)) return;
     loadedDetailIds.current.add(ocorrenciaId);
 
     try {
@@ -192,6 +196,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
       const servicoIds = servicosData.map(s => s.id);
       const fotosServicoData = await FotosService.fetchFotosServicoByServicos(servicoIds);
+
+      if (force) {
+        // Fotos de serviços que não existem mais no servidor ficam órfãs no
+        // estado, mas não são renderizadas (o serviço some de `servicos`).
+        const serverServicoIds = new Set(servicoIds);
+        setServicos(prev => [
+          ...prev.filter(s => s.ocorrencia_id !== ocorrenciaId),
+          ...servicosData,
+        ]);
+        setFotosServico(prev => [
+          ...prev.filter(f => !serverServicoIds.has(f.servico_id)),
+          ...fotosServicoData,
+        ]);
+        setFotosFinais(prev => [
+          ...prev.filter(f => f.ocorrencia_id !== ocorrenciaId),
+          ...fotosFinaisData,
+        ]);
+        return;
+      }
 
       setServicos(prev => {
         const existingIds = new Set(prev.map(s => s.id));
@@ -463,7 +486,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ));
 
     try {
-      await OcorrenciasService.updateOcorrencia(id, {
+      // Estrito: o trigger trg_validar_finalizacao (migration 012) recusa
+      // ocorrência com serviço sem foto de antes/depois.
+      await OcorrenciasService.updateOcorrenciaOrThrow(id, {
         status: 'FINALIZADA', finalized_at: now, finalized_by: userId, updated_at: now,
       });
       if (oc) logAction('FINALIZACAO', 'OCORRENCIA', id, oc.id_ocorrencia, 'Ocorrência finalizada');
@@ -490,7 +515,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ));
 
     try {
-      await OcorrenciasService.updateOcorrencia(id, {
+      await OcorrenciasService.updateOcorrenciaOrThrow(id, {
         status: 'EM_ANDAMENTO', finalized_at: null, finalized_by: null,
         reopened_at: now, reopened_by: userId, updated_at: now,
       });
@@ -720,11 +745,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     void ServicosService.updateServico(id, update);
   }, [tiposServico]);
 
-  const deleteServico = useCallback((id: string) => {
+  // Pessimista: só some da tela depois que o banco confirma. Antes era
+  // otimista + fire-and-forget, e a RLS barrava o operador em silêncio —
+  // o serviço sumia da tela mas ficava no banco (ver migration 012).
+  const deleteServico = useCallback(async (id: string): Promise<void> => {
+    const fotosDoServico = fotosServico.filter(f => f.servico_id === id);
+    try {
+      await ServicosService.deleteServico(id); // fotos_servico cai por cascade
+    } catch (error) {
+      Sentry.captureException(error);
+      throw error;
+    }
     setFotosServico(prev => prev.filter(f => f.servico_id !== id));
     setServicos(prev => prev.filter(s => s.id !== id));
-    void ServicosService.deleteServico(id);
-  }, []);
+    void FotosService.removeStorageObjects('fotos-servico', fotosDoServico.map(f => f.storage_path));
+  }, [fotosServico]);
 
   // ─── Fotos ─────────────────────────────────────────────────────────────────
 
@@ -750,10 +785,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return foto;
   }, []);
 
-  const deleteFotoServico = useCallback((id: string) => {
+  const deleteFotoServico = useCallback(async (id: string): Promise<void> => {
     const foto = fotosServico.find(f => f.id === id);
+    if (!foto) return;
+    try {
+      await FotosService.removeFotoServico(id, foto.storage_path);
+    } catch (error) {
+      Sentry.captureException(error);
+      throw error;
+    }
     setFotosServico(prev => prev.filter(f => f.id !== id));
-    if (foto) void FotosService.removeFotoServico(id, foto.storage_path);
   }, [fotosServico]);
 
   const addFotoFinal = useCallback(async (
@@ -778,10 +819,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return foto;
   }, []);
 
-  const deleteFotoFinal = useCallback((id: string) => {
+  const deleteFotoFinal = useCallback(async (id: string): Promise<void> => {
     const foto = fotosFinais.find(f => f.id === id);
+    if (!foto) return;
+    try {
+      await FotosService.removeFotoFinal(id, foto.storage_path);
+    } catch (error) {
+      Sentry.captureException(error);
+      throw error;
+    }
     setFotosFinais(prev => prev.filter(f => f.id !== id));
-    if (foto) void FotosService.removeFotoFinal(id, foto.storage_path);
   }, [fotosFinais]);
 
   // ─── Profiles ──────────────────────────────────────────────────────────────

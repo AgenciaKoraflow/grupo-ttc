@@ -100,7 +100,16 @@ export async function updateServico(id: string, data: ServicoUpdate): Promise<vo
   if (error) console.error('[servicos.service] update:', error);
 }
 
+/**
+ * Lança erro se o banco não apagar a linha. DELETE barrado por RLS não retorna
+ * erro, só afeta 0 linhas — por isso o `.select('id')` e a checagem de tamanho.
+ * Engolir essa falha deixava "serviços fantasma" (sumiam da tela, ficavam no
+ * banco sem foto de depois). Ver migration 012.
+ */
 export async function deleteServico(id: string): Promise<void> {
-  const { error } = await supabase.from('servicos').delete().eq('id', id);
-  if (error) console.error('[servicos.service] delete:', error);
+  const { data, error } = await supabase.from('servicos').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Sem permissão para excluir este serviço.');
+  }
 }
